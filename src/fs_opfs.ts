@@ -111,6 +111,25 @@ export class OpenSyncOPFSFile extends Fd {
     return { ret: 0, data: buf.slice(0, n) };
   }
 
+  // Positioned reads/writes. The base Fd returns ERRNO_NOTSUP, but SQLite is
+  // built with USE_PREAD, so its unix VFS issues pread/pwrite (WASI fd_pread/
+  // fd_pwrite) rather than seek-then-read. These forward to the OPFS sync
+  // handle's positioned { at } form without touching the file cursor.
+  fd_pread(size: number, offset: bigint): { ret: number; data: Uint8Array } {
+    const buf = new Uint8Array(size);
+    const n = this.file.handle.read(buf, { at: Number(offset) });
+    return { ret: 0, data: buf.slice(0, n) };
+  }
+
+  fd_pwrite(
+    data: Uint8Array,
+    offset: bigint,
+  ): { ret: number; nwritten: number } {
+    if (this.file.readonly) return { ret: wasi.ERRNO_BADF, nwritten: 0 };
+    const n = this.file.handle.write(data, { at: Number(offset) });
+    return { ret: wasi.ERRNO_SUCCESS, nwritten: n };
+  }
+
   fd_seek(
     offset: number | bigint,
     whence: number,
